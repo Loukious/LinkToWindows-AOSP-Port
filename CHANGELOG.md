@@ -10,4 +10,6 @@
 - Added generic OEM selection and missing cross-device framework compatibility.
 - Added launcher and cross-device permission helper packages.
 - Added a source-only KernelSU module builder with stock-payload validation.
+- Published a populated KernelSU release ZIP using the verified stock package
+  set.
 - Removed the Samsung MDX runtime requirement.

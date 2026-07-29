@@ -12,13 +12,15 @@ NikGapps. It does not require Samsung MDX or Samsung framework packages.
 | Component | Purpose |
 | --- | --- |
 | Xposed module | Adapts Link to Windows, Device Integration Service, the cross-device broker, and selected `system_server` checks |
-| KernelSU module template | Mounts the stock package set and Android permission/sysconfig policy |
+| KernelSU module | Mounts the stock package set and Android permission/sysconfig policy |
 | Virtual keyboard bridge | Converts Link to Windows key packets into an Android `uinput` keyboard |
 | Launcher proxy | Restores a launcher entry when the stock activity is hidden |
 | Permission owner | Defines the missing privileged cross-device permission on AOSP |
 
-Microsoft and Google APKs are not included. The module builder consumes copies
-you extract from your own compatible stock ROM or device.
+The ready-to-flash release ZIP contains the exact Microsoft and Google package
+set from the verified configuration. Those binaries are not committed to Git
+and are not covered by this project's MIT license. See
+[Third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Known-working stack
 
@@ -45,7 +47,6 @@ ROM versions.
 - An Xposed-compatible runtime capable of hooking `system_server`; Vector-SR
   is tested
 - Working Google Play services
-- The four stock package payloads listed in [PAYLOADS.md](ksu/PAYLOADS.md)
 - Windows 11 with Microsoft Phone Link
 - A recovery path or KernelSU safe mode in case the ROM rejects a mounted
   privileged package
@@ -69,7 +70,29 @@ The command builds the Xposed APK, both helper APKs, and the arm64 keyboard
 bridge under `out/`. A local debug keystore is generated under that ignored
 directory unless `-KeystorePath` is supplied.
 
-## Build the flashable module
+## Install the release
+
+Download these two assets from the latest GitHub release:
+
+- `LinkToWindows-AOSP-Port-v0.1.0.zip`
+- `LinkToWindowsRemoteControlEnabler.apk`
+
+Then:
+
+1. Flash `LinkToWindows-AOSP-Port-v0.1.0.zip` through KernelSU.
+2. Install `LinkToWindowsRemoteControlEnabler.apk` as a normal app.
+3. Enable the Xposed module for `system`, `android`,
+   `com.microsoft.appmanager`, `com.microsoft.deviceintegrationservice`, and
+   `com.microsoftsdk.crossdeviceservicebroker`.
+4. Reboot. The mounted privileged packages and `system_server` hooks are only
+   established during boot.
+5. Open Link to Windows from its launcher icon or the KernelSU module action,
+   pair it with Phone Link, and grant the Android screen-sharing prompt.
+
+The bundled ZIP is validated only against the versions in the known-working
+stack above. Keep an ADB/recovery path when trying another ROM or device.
+
+## Build a module with other payloads
 
 Arrange your legally obtained stock payloads as described in
 [PAYLOADS.md](ksu/PAYLOADS.md), then run:
@@ -80,18 +103,6 @@ Arrange your legally obtained stock payloads as described in
 
 The builder validates all four Android package names before creating
 `out/LinkToWindows-AOSP-Port-v0.1.0.zip`.
-
-## Install
-
-1. Flash the generated ZIP through KernelSU.
-2. Install `out/LinkToWindowsRemoteControlEnabler.apk` as a normal app.
-3. Enable the Xposed module for `system`, `android`,
-   `com.microsoft.appmanager`, `com.microsoft.deviceintegrationservice`, and
-   `com.microsoftsdk.crossdeviceservicebroker`.
-4. Reboot. The mounted privileged packages and `system_server` hooks are only
-   established during boot.
-5. Open Link to Windows from its launcher icon or the KernelSU module action,
-   pair it with Phone Link, and grant the Android screen-sharing prompt.
 
 Keep the same APK signing key for future Xposed and launcher-proxy updates.
 Changing the key requires uninstalling the previously installed copy first.
@@ -116,5 +127,5 @@ POCO, crDroid, NikGapps, KernelSU, or the Xposed project.
 ## License
 
 Project-authored source is available under the [MIT License](LICENSE).
-Third-party applications and trademarks remain the property of their
-respective owners.
+Bundled third-party applications and trademarks remain the property of their
+respective owners and are not licensed under MIT.
