@@ -22,7 +22,7 @@ $Artifacts = @{
 }
 
 if ([string]::IsNullOrWhiteSpace($OutputPath)) {
-    $OutputPath = Join-Path $Out "LinkToWindows-AOSP-Port-v0.1.0.zip"
+    $OutputPath = Join-Path $Out "LinkToWindows-AOSP-Port-v0.2.0.zip"
 }
 
 if (!$SkipBuild) {

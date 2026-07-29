@@ -36,6 +36,7 @@ includes:
 - creating and managing isolated virtual displays for direct app streaming
 - routing pointer and key events to the correct virtual display
 - keeping display and task lifecycle events synchronized with Phone Link
+- applying optional FPS, resolution-scale, and AVC bitrate overrides
 
 Reflection-based hooks fail independently and log their status. This reduces
 the blast radius when a class is absent, but renamed or behaviorally changed
@@ -43,6 +44,10 @@ classes can still break a feature after an app update.
 
 Verbose workflow tracing remains in the source for diagnosis and is disabled
 by default through `ENABLE_VERBOSE_TRACING`.
+
+The module uses the modern libxposed API 101 entry point. Its settings app
+publishes a read-only settings snapshot to the hooked processes; changes are
+consumed when a new mirror codec session starts.
 
 ### Virtual keyboard bridge
 

@@ -1,6 +1,6 @@
 id=poco_f7_link_to_windows_port
 name=Link to Windows AOSP Port
-version=0.1.0
-versionCode=3
+version=0.2.0
+versionCode=4
 author=Loukious
 description=Ports Link to Windows screen mirroring, app streaming, input, and keyboard support to compatible Android 15/16 AOSP ROMs.

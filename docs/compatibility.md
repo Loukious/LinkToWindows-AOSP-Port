@@ -21,7 +21,7 @@ The implementation itself is no longer restricted to that model.
 
 ## Verified versions
 
-The `v0.1.0` baseline was tested on:
+The `v0.2.0` baseline was tested on:
 
 - POCO F7, model `25053PC47G`
 - crDroid 16.0, Android 16/API 36, 2026-07-01 security patch
@@ -30,11 +30,16 @@ The `v0.1.0` baseline was tested on:
 - Device Integration Service `2.24064.7.45.0`
 - Cross Device Service Broker `15`
 - Google Cross-Device Services `1.0.1131.0`
-- Vector-SR `v1.0 (3098)`
+- Vector-SR `v1.0 (3098)`, libxposed API 101
 - Windows Phone Link `1.26061.128.0`
 
 NikGapps alone is not assumed to provide
 `com.google.ambient.streaming`; the verified module mounts the donor copy.
+
+The tested POCO F7 AVC encoder advertises up to 160 Mbps and a 1080p240
+performance point. These are codec capabilities, not a guarantee that the
+transport and Windows decoder can sustain every combination. Other devices
+receive their own advertised bitrate ceiling at runtime.
 
 ## Package updates
 

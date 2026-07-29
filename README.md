@@ -34,7 +34,7 @@ and are not covered by this project's MIT license. See
 | Device Integration Service | `2.24064.7.45.0` |
 | Cross Device Service Broker | `15` |
 | Google Cross-Device Services | `1.0.1131.0` (`com.google.ambient.streaming`) |
-| Xposed runtime | Vector-SR `v1.0 (3098)` |
+| Xposed runtime | Vector-SR `v1.0 (3098)`, libxposed API 101 |
 | Windows Phone Link | `1.26061.128.0` |
 
 See [Compatibility](docs/compatibility.md) before using different package or
@@ -44,8 +44,8 @@ ROM versions.
 
 - An arm64 device running Android 15 or 16
 - KernelSU/KernelSU Next with system-module mounting; meta-overlayfs is tested
-- An Xposed-compatible runtime capable of hooking `system_server`; Vector-SR
-  is tested
+- A libxposed API 101-compatible runtime capable of hooking `system_server`;
+  Vector-SR is tested
 - Working Google Play services
 - Windows 11 with Microsoft Phone Link
 - A recovery path or KernelSU safe mode in case the ROM rejects a mounted
@@ -74,12 +74,12 @@ directory unless `-KeystorePath` is supplied.
 
 Download these two assets from the latest GitHub release:
 
-- `LinkToWindows-AOSP-Port-v0.1.0.zip`
+- `LinkToWindows-AOSP-Port-v0.2.0.zip`
 - `LinkToWindowsRemoteControlEnabler.apk`
 
 Then:
 
-1. Flash `LinkToWindows-AOSP-Port-v0.1.0.zip` through KernelSU.
+1. Flash `LinkToWindows-AOSP-Port-v0.2.0.zip` through KernelSU.
 2. Install `LinkToWindowsRemoteControlEnabler.apk` as a normal app.
 3. Enable the Xposed module for `system`, `android`,
    `com.microsoft.appmanager`, `com.microsoft.deviceintegrationservice`, and
@@ -92,6 +92,24 @@ Then:
 The bundled ZIP is validated only against the versions in the known-working
 stack above. Keep an ADB/recovery path when trying another ROM or device.
 
+## Mirror quality
+
+Open the installed Xposed app to configure new mirror sessions:
+
+- frame rate from 5 to 240 FPS
+- negotiated resolution scale from 50% to 100%
+- adaptive bitrate, an adaptive upper limit, or a fixed bitrate
+- bitrate values up to the hardware AVC encoder's advertised maximum
+
+Adaptive mode leaves Microsoft's quality control unchanged. Adaptive limit
+only caps that controller; it does not raise a low bitrate. Fixed mode replaces
+the initial and runtime AVC bitrate value. Stop and start the stream after
+changing a setting. Excessive fixed values can still stutter or fail when the
+encoder, network, or Phone Link decoder cannot sustain them.
+
+AVC/H.264 remains the negotiated video format. The current protocol path does
+not expose a safe encoder or codec switch.
+
 ## Build a module with other payloads
 
 Arrange your legally obtained stock payloads as described in
@@ -102,7 +120,7 @@ Arrange your legally obtained stock payloads as described in
 ```
 
 The builder validates all four Android package names before creating
-`out/LinkToWindows-AOSP-Port-v0.1.0.zip`.
+`out/LinkToWindows-AOSP-Port-v0.2.0.zip`.
 
 Keep the same APK signing key for future Xposed and launcher-proxy updates.
 Changing the key requires uninstalling the previously installed copy first.
