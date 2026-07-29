@@ -15,6 +15,14 @@ KEYBOARD_EVENTS="$DIS_DATA/files/l2w-virtual-keyboard.events"
 KEYBOARD_READY="$KEYBOARD_EVENTS.ready"
 KEYBOARD_BIN="$MODDIR/bin/l2w-virtual-keyboard"
 
+# Package Manager can create the app data directory after boot-completed on a
+# clean module install. Give it time before deciding the keyboard is unavailable.
+WAIT_COUNT=0
+while [ ! -d "$DIS_DATA" ] && [ "$WAIT_COUNT" -lt 60 ]; do
+  sleep 2
+  WAIT_COUNT=$((WAIT_COUNT + 1))
+done
+
 if [ -x "$KEYBOARD_BIN" ] && [ -d "$DIS_DATA" ]; then
   mkdir -p "$DIS_DATA/files"
   APP_UID="$(stat -c %u "$DIS_DATA")"

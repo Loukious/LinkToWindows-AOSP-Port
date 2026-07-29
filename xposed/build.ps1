@@ -77,10 +77,11 @@ Invoke-Checked (Join-Path $Android.BuildTools "aapt2.exe") @(
     "--target-sdk-version", "36"
 )
 Invoke-Checked "jar" @("uf", $Unsigned, "-C", $Dex, "classes.dex")
+$XposedResources = Join-Path $ComponentRoot "resources"
 Invoke-Checked "jar" @(
     "uf", $Unsigned,
-    "-C", $ComponentRoot,
-    "assets"
+    "-C", $XposedResources,
+    "META-INF"
 )
 
 Sign-AndroidApk `

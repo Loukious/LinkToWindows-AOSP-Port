@@ -7,6 +7,7 @@ import android.os.UserHandle;
 import android.os.UserManager;
 import android.app.ActivityManager;
 import android.app.ActivityOptions;
+import android.content.ContentProvider;
 import android.content.Context;
 import android.content.Intent;
 import android.app.PendingIntent;
@@ -16,7 +17,6 @@ import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.net.Uri;
 import android.database.MatrixCursor;
-import android.util.Log;
 import android.view.InputEvent;
 import android.view.Surface;
 import java.io.DataOutputStream;
@@ -33,14 +33,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
-import de.robv.android.xposed.IXposedHookLoadPackage;
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XC_MethodReplacement;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
-
-public final class RemoteControlEnabler implements IXposedHookLoadPackage {
+public final class RemoteControlEnabler {
     private static final String TARGET_PACKAGE = "com.microsoft.appmanager";
     private static final String DEVICE_INTEGRATION_PACKAGE = "com.microsoft.deviceintegrationservice";
     private static final String BROKER_PACKAGE = "com.microsoftsdk.crossdeviceservicebroker";
@@ -64,6 +57,7 @@ public final class RemoteControlEnabler implements IXposedHookLoadPackage {
     private static final int CLIENT_MODEL_REVISION = 3;
     private static final int DEVICE_CAPABILITY_NEGOTIATION = 1;
     private static final int VIRTUAL_DISPLAY_FLAG_SUPPORTS_TOUCH_COMPAT = 1 << 6;
+    private static final int VIRTUAL_DISPLAY_FLAG_ROTATES_WITH_CONTENT_COMPAT = 1 << 7;
     private static final int VIRTUAL_DISPLAY_FLAG_DESTROY_CONTENT_COMPAT = 1 << 8;
     private static final int VIRTUAL_DISPLAY_FLAG_TRUSTED_COMPAT = 1 << 10;
     private static final int VIRTUAL_DISPLAY_FLAG_OWN_FOCUS_COMPAT = 1 << 14;
@@ -83,57 +77,64 @@ public final class RemoteControlEnabler implements IXposedHookLoadPackage {
     private static volatile boolean inputPermissionLogged;
     private static volatile boolean trustedDisplayPermissionLogged;
     private static volatile boolean taskVisibilityPermissionLogged;
+    private static volatile Context applicationContext;
+    private static volatile String mirrorQualitySettingsLogged;
+    private static volatile String mirrorBitrateOverrideLogged;
     private static final Map<Object, IsolatedDisplayState> isolatedDisplays =
             new ConcurrentHashMap<>();
     private static final ThreadLocal<MainDisplayFallbackLaunch> mainDisplayFallbackLaunch =
             new ThreadLocal<>();
 
-    @Override
-    public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
-        boolean isSystemServer = ANDROID_PACKAGE.equals(lpparam.packageName)
-                || SYSTEM_SERVER_PROCESS.equals(lpparam.processName);
-        if (!TARGET_PACKAGE.equals(lpparam.packageName)
-                && !DEVICE_INTEGRATION_PACKAGE.equals(lpparam.packageName)
-                && !BROKER_PACKAGE.equals(lpparam.packageName)
+    static void handleLoadPackage(
+            String packageName,
+            String processName,
+            ClassLoader classLoader) {
+        boolean isSystemServer = ANDROID_PACKAGE.equals(packageName)
+                || SYSTEM_SERVER_PROCESS.equals(processName);
+        if (!TARGET_PACKAGE.equals(packageName)
+                && !DEVICE_INTEGRATION_PACKAGE.equals(packageName)
+                && !BROKER_PACKAGE.equals(packageName)
                 && !isSystemServer) {
             return;
         }
 
-        log("loaded in package=" + lpparam.packageName
-                + " process=" + lpparam.processName
+        log("loaded in package=" + packageName
+                + " process=" + processName
                 + " systemServer=" + isSystemServer);
 
         if (isSystemServer) {
-            hookMicrosoftBrokerActivityPermission(lpparam.classLoader);
-            hookMicrosoftMediaProjectionService(lpparam.classLoader);
-            hookMicrosoftMediaProjectionBal(lpparam.classLoader);
-            hookMicrosoftTrustedDisplayPermission(lpparam.classLoader);
-            hookDeviceIntegrationInputPermission(lpparam.classLoader);
-            hookMicrosoftTaskVisibility(lpparam.classLoader);
+            hookMicrosoftBrokerActivityPermission(classLoader);
+            hookMicrosoftMediaProjectionService(classLoader);
+            hookMicrosoftMediaProjectionBal(classLoader);
+            hookMicrosoftTrustedDisplayPermission(classLoader);
+            hookDeviceIntegrationInputPermission(classLoader);
+            hookMicrosoftTaskVisibility(classLoader);
             return;
         }
 
-        if (DEVICE_INTEGRATION_PACKAGE.equals(lpparam.packageName)) {
-            hookMissingCrossDeviceFramework(lpparam.classLoader);
+        if (DEVICE_INTEGRATION_PACKAGE.equals(packageName)) {
+            hookMissingCrossDeviceFramework(classLoader);
             return;
         }
 
-        if (BROKER_PACKAGE.equals(lpparam.packageName)) {
-            hookBrokerMediaProjectionIntent(lpparam.classLoader);
+        if (BROKER_PACKAGE.equals(packageName)) {
+            hookBrokerMediaProjectionIntent(classLoader);
             return;
         }
 
-        hookExtGenericModuleSelection(lpparam.classLoader);
-        hookBooleanNoArgMethods(lpparam.classLoader,
+        hookExtGenericModuleSelection(classLoader);
+        hookBooleanNoArgMethods(classLoader,
                 "com.microsoft.appmanager.extgeneric.compatibility.ExtGenericOemFeature",
-                "isPlatformNanoForPhoneMirroringSupported");
-        hookPhoneScreenAssociationCollision(lpparam.classLoader);
-        hookIsolatedAppVirtualDisplays(lpparam.classLoader);
+                "isPlatformNanoForPhoneMirroringSupported",
+                "isAppsAudioSupported");
+        hookPhoneScreenAssociationCollision(classLoader);
+        hookIsolatedAppVirtualDisplays(classLoader);
+        hookMirrorQualityOverrides(classLoader);
         if (ENABLE_VERBOSE_TRACING) {
-            hookScreenMirrorWorkflowTracing(lpparam.classLoader);
-            hookAppManagerMediaProjectionTracing(lpparam.classLoader);
-            hookScreenMirrorControlFlowTracing(lpparam.classLoader);
-            hookAppRemoteChannelTracing(lpparam.classLoader);
+            hookScreenMirrorWorkflowTracing(classLoader);
+            hookAppManagerMediaProjectionTracing(classLoader);
+            hookScreenMirrorControlFlowTracing(classLoader);
+            hookAppRemoteChannelTracing(classLoader);
         }
     }
 
@@ -921,6 +922,7 @@ public final class RemoteControlEnabler implements IXposedHookLoadPackage {
                     | DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
                     | DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
                     | VIRTUAL_DISPLAY_FLAG_SUPPORTS_TOUCH_COMPAT
+                    | VIRTUAL_DISPLAY_FLAG_ROTATES_WITH_CONTENT_COMPAT
                     | VIRTUAL_DISPLAY_FLAG_DESTROY_CONTENT_COMPAT;
             int preferredFlags = baseFlags
                     | VIRTUAL_DISPLAY_FLAG_TRUSTED_COMPAT
@@ -1024,6 +1026,39 @@ public final class RemoteControlEnabler implements IXposedHookLoadPackage {
         onCreated.invoke(listener, container, Boolean.FALSE);
     }
 
+    private static void notifyIsolatedContainerPlayed(
+            Object container,
+            IsolatedDisplayState state) {
+        if (state.playedNotified) {
+            return;
+        }
+        try {
+            Object manager = readField(container, "mRTHContainerManager");
+            if (manager == null) {
+                throw new IllegalStateException(
+                        "RTH container manager is unavailable");
+            }
+            Method onPlayed = findMethodByNameAndCount(
+                    manager.getClass(),
+                    "onContainerPlayed",
+                    1);
+            if (onPlayed == null) {
+                throw new NoSuchMethodException(
+                        "RTHContainerManager.onContainerPlayed");
+            }
+            onPlayed.setAccessible(true);
+            onPlayed.invoke(manager, container);
+            state.playedNotified = true;
+            log("notified isolated app ready display=" + state.displayId
+                    + " package=" + state.packageName);
+        } catch (Throwable t) {
+            if (!state.playedNotificationFailureLogged) {
+                state.playedNotificationFailureLogged = true;
+                log("isolated app ready notification failed: " + t);
+            }
+        }
+    }
+
     private static void resizeIsolatedDisplay(
             Object container,
             int width,
@@ -1110,6 +1145,7 @@ public final class RemoteControlEnabler implements IXposedHookLoadPackage {
                 try {
                     while (!state.released
                             && isolatedDisplays.get(container) == state) {
+                        notifyIsolatedDisplayRotation(container, state);
                         boolean taskPresent = false;
                         List<ActivityManager.RunningTaskInfo> tasks =
                                 activityManager.getRunningTasks(100);
@@ -1123,6 +1159,7 @@ public final class RemoteControlEnabler implements IXposedHookLoadPackage {
                         }
 
                         if (taskPresent) {
+                            notifyIsolatedContainerPlayed(container, state);
                             if (!observedTask) {
                                 observedTask = true;
                                 log("observing isolated task lifecycle display="
@@ -1152,6 +1189,39 @@ public final class RemoteControlEnabler implements IXposedHookLoadPackage {
         }, "L2W-IsolatedTaskMonitor-" + state.displayId);
         monitorThread.setDaemon(true);
         monitorThread.start();
+    }
+
+    private static void notifyIsolatedDisplayRotation(
+            Object container,
+            IsolatedDisplayState state) {
+        try {
+            android.view.Display display = state.virtualDisplay.getDisplay();
+            if (display == null) {
+                return;
+            }
+            int rotation = display.getRotation();
+            if (rotation == state.rotation) {
+                return;
+            }
+            state.rotation = rotation;
+            Method orientationChanged = findMethodByNameAndCount(
+                    container.getClass(),
+                    "onRemoteTaskInstanceOrientationChanged",
+                    1);
+            if (orientationChanged == null) {
+                throw new NoSuchMethodException(
+                        "RTHContainer.onRemoteTaskInstanceOrientationChanged");
+            }
+            orientationChanged.setAccessible(true);
+            orientationChanged.invoke(container, Integer.valueOf(rotation));
+            log("isolated display rotation=" + rotation
+                    + " id=" + state.displayId);
+        } catch (Throwable t) {
+            if (!state.rotationFailureLogged) {
+                state.rotationFailureLogged = true;
+                log("isolated display rotation notification failed: " + t);
+            }
+        }
     }
 
     private static Object getContainerCloseReason(
@@ -1263,9 +1333,13 @@ public final class RemoteControlEnabler implements IXposedHookLoadPackage {
         volatile int width;
         volatile int height;
         volatile int dpi;
+        volatile int rotation = -1;
         volatile boolean createdNotified;
+        volatile boolean playedNotified;
+        volatile boolean playedNotificationFailureLogged;
         volatile boolean inputLogged;
         volatile boolean inputFailureLogged;
+        volatile boolean rotationFailureLogged;
         volatile boolean firstFrameWarmUpStarted;
         volatile boolean released;
 
@@ -1405,7 +1479,26 @@ public final class RemoteControlEnabler implements IXposedHookLoadPackage {
                                 result.putInt("getAssetCategory", 0);
                             } else if ("getMaxFps".equals(method)) {
                                 result = copyBundle((Bundle) param.args[2]);
-                                result.putInt("fps", 15);
+                                int appsFeatureType = result.getInt(
+                                        "appsFeatureType",
+                                        0);
+                                Context context = param.thisObject
+                                        instanceof ContentProvider
+                                        ? ((ContentProvider) param.thisObject)
+                                                .getContext()
+                                        : null;
+                                MirrorSettings.Snapshot settings =
+                                        readMirrorSettings(context);
+                                int maxFps;
+                                if (settings.fpsOverride) {
+                                    maxFps = settings.fps;
+                                } else {
+                                    maxFps = appsFeatureType == 1
+                                            || appsFeatureType == 2
+                                            ? 30
+                                            : 15;
+                                }
+                                result.putInt("fps", maxFps);
                             } else if ("isThreeStageVolumeDevice".equals(method)) {
                                 result = copyBundle((Bundle) param.args[2]);
                                 result.putBoolean("isThreeStageVolumeDevice", false);
@@ -1432,6 +1525,219 @@ public final class RemoteControlEnabler implements IXposedHookLoadPackage {
 
     private static Bundle copyBundle(Bundle source) {
         return source == null ? new Bundle() : new Bundle(source);
+    }
+
+    private static void hookMirrorQualityOverrides(ClassLoader loader) {
+        hookAdjustedVideoSizeOverrides(loader);
+        hookImmutableVideoSizeOverrides(loader);
+        hookVideoBitrateOverride(loader);
+    }
+
+    private static void hookAdjustedVideoSizeOverrides(ClassLoader loader) {
+        try {
+            Class<?> adjustedVideoSize = Class.forName(
+                    "com.microsoft.mmx.screenmirroringsrc.videosize.AdjustedVideoSize",
+                    false,
+                    loader);
+            hookScaledVideoSizeGetter(adjustedVideoSize, "getWidth", false);
+            hookScaledVideoSizeGetter(adjustedVideoSize, "getHeight", false);
+            hookScaledVideoSizeGetter(adjustedVideoSize, "getDpi", true);
+            log("hooked negotiated mirror resolution getters");
+        } catch (Throwable t) {
+            log("mirror resolution getter hooks skipped: " + t);
+        }
+    }
+
+    private static void hookScaledVideoSizeGetter(
+            Class<?> videoSizeClass,
+            String methodName,
+            final boolean dpi) {
+        XposedHelpers.findAndHookMethod(
+                videoSizeClass,
+                methodName,
+                new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        if (!(param.getResult() instanceof Integer)) {
+                            return;
+                        }
+                        MirrorSettings.Snapshot settings =
+                                readMirrorSettings(null);
+                        if (!settings.resolutionOverride) {
+                            return;
+                        }
+                        int original = ((Integer) param.getResult()).intValue();
+                        param.setResult(Integer.valueOf(scaleVideoSize(
+                                original,
+                                settings.resolutionPercent,
+                                dpi)));
+                    }
+                });
+    }
+
+    private static void hookImmutableVideoSizeOverrides(ClassLoader loader) {
+        try {
+            final Class<?> immutableVideoSize = Class.forName(
+                    "com.microsoft.mmx.screenmirroringsrc.videosize.ImmutableAdjustedVideoSize",
+                    false,
+                    loader);
+            final Field width = immutableVideoSize.getDeclaredField("width");
+            final Field height = immutableVideoSize.getDeclaredField("height");
+            final Field dpi = immutableVideoSize.getDeclaredField("dpi");
+            width.setAccessible(true);
+            height.setAccessible(true);
+            dpi.setAccessible(true);
+
+            Constructor<?> constructor = immutableVideoSize.getDeclaredConstructor(
+                    int.class,
+                    int.class,
+                    int.class);
+            XposedBridge.hookMethod(constructor, new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param)
+                        throws Throwable {
+                    MirrorSettings.Snapshot settings =
+                            readMirrorSettings(null);
+                    if (!settings.resolutionOverride) {
+                        return;
+                    }
+                    width.setInt(
+                            param.thisObject,
+                            scaleVideoSize(
+                                    width.getInt(param.thisObject),
+                                    settings.resolutionPercent,
+                                    false));
+                    height.setInt(
+                            param.thisObject,
+                            scaleVideoSize(
+                                    height.getInt(param.thisObject),
+                                    settings.resolutionPercent,
+                                    false));
+                    dpi.setInt(
+                            param.thisObject,
+                            scaleVideoSize(
+                                    dpi.getInt(param.thisObject),
+                                    settings.resolutionPercent,
+                                    true));
+                }
+            });
+            log("hooked immutable negotiated mirror resolution");
+        } catch (Throwable t) {
+            log("immutable mirror resolution hook skipped: " + t);
+        }
+    }
+
+    private static void hookVideoBitrateOverride(ClassLoader loader) {
+        try {
+            Class<?> codecConfiguration = Class.forName(
+                    "com.microsoft.mmx.screenmirroringsrc.videocodec.qos.CodecConfiguration",
+                    false,
+                    loader);
+            XposedHelpers.findAndHookMethod(
+                    codecConfiguration,
+                    "getBitrate",
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            if (!(param.getResult() instanceof Integer)) {
+                                return;
+                            }
+                            MirrorSettings.Snapshot settings =
+                                    readMirrorSettings(null);
+                            if (settings.bitrateMode
+                                    == MirrorSettings.BITRATE_ADAPTIVE) {
+                                return;
+                            }
+
+                            int requested = settings.bitrateMbps * 1000000;
+                            int original = ((Integer) param.getResult())
+                                    .intValue();
+                            int applied = original;
+                            if (settings.bitrateMode
+                                    == MirrorSettings.BITRATE_MAXIMUM) {
+                                if (original > requested) {
+                                    applied = requested;
+                                }
+                            } else {
+                                applied = requested;
+                            }
+                            if (applied != original) {
+                                param.setResult(Integer.valueOf(applied));
+                            }
+
+                            String description = settings.bitrateMode
+                                    + ":" + applied;
+                            if (!description.equals(
+                                    mirrorBitrateOverrideLogged)) {
+                                mirrorBitrateOverrideLogged = description;
+                                log("mirror bitrate override applied="
+                                        + (applied / 1000000)
+                                        + " Mbps original="
+                                        + (original / 1000000)
+                                        + " Mbps");
+                            }
+                        }
+                    });
+            log("hooked mirror AVC bitrate configuration");
+        } catch (Throwable t) {
+            log("mirror bitrate hook skipped: " + t);
+        }
+    }
+
+    private static int scaleVideoSize(
+            int original,
+            int percent,
+            boolean dpi) {
+        if (original <= 0 || percent >= 100) {
+            return original;
+        }
+        int scaled = (int) (((long) original * percent + 50L) / 100L);
+        if (dpi) {
+            return Math.max(72, scaled);
+        }
+        if ((scaled & 1) != 0) {
+            scaled--;
+        }
+        return Math.max(2, scaled);
+    }
+
+    private static MirrorSettings.Snapshot readMirrorSettings(
+            Context preferredContext) {
+        Context context = preferredContext != null
+                ? preferredContext
+                : currentApplicationContext();
+        MirrorSettings.Snapshot settings = MirrorSettings.read(context);
+        String description = settings.describe();
+        if (!description.equals(mirrorQualitySettingsLogged)) {
+            mirrorQualitySettingsLogged = description;
+            log("mirror quality settings " + description);
+        }
+        return settings;
+    }
+
+    private static Context currentApplicationContext() {
+        Context current = applicationContext;
+        if (current != null) {
+            return current;
+        }
+        try {
+            Class<?> activityThread = Class.forName(
+                    "android.app.ActivityThread");
+            Method currentApplication = activityThread.getDeclaredMethod(
+                    "currentApplication");
+            currentApplication.setAccessible(true);
+            Object application = currentApplication.invoke(null);
+            if (application instanceof Context) {
+                Context context = ((Context) application)
+                        .getApplicationContext();
+                applicationContext = context != null
+                        ? context
+                        : (Context) application;
+                return applicationContext;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     private static void hookMicrosoftMediaProjectionService(ClassLoader loader) {
@@ -3080,7 +3386,6 @@ public final class RemoteControlEnabler implements IXposedHookLoadPackage {
     }
 
     private static void log(String message) {
-        Log.i(TAG, message);
-        XposedBridge.log(TAG + ": " + message);
+        XposedBridge.log(message);
     }
 }
