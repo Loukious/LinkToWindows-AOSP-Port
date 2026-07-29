@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<permissions>
+    <privapp-permissions package="com.microsoftsdk.crossdeviceservicebroker">
+        <permission name="deviceintegration.permission.MANAGE_CROSS_DEVICE"/>
+        <permission name="deviceintegration.permission.ACCESS_DEVICE_INTEGRATION"/>
+        <permission name="android.permission.MANAGE_MEDIA_PROJECTION"/>
+        <permission name="android.permission.READ_CLIPBOARD_IN_BACKGROUND"/>
+        <permission name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    </privapp-permissions>
+</permissions>

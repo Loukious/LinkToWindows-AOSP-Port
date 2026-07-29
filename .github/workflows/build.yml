@@ -1,0 +1,52 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android packages
+        shell: pwsh
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973"
+
+      - name: Verify public tree
+        shell: pwsh
+        run: ./scripts/verify-public-tree.ps1
+
+      - name: Build
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: Upload source-built artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: link-to-windows-aosp-port
+          if-no-files-found: error
+          path: |
+            out/LinkToWindowsRemoteControlEnabler.apk
+            out/LinkToWindowsLauncherProxy.apk
+            out/CrossDevicePermissionOwner.apk
+            out/l2w-virtual-keyboard

@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.loukios.link2windowsremote"
+    android:versionCode="3"
+    android:versionName="0.1.0">
+    <uses-sdk
+        android:minSdkVersion="35"
+        android:targetSdkVersion="36" />
+
+    <application
+        android:allowBackup="false"
+        android:hasCode="true"
+        android:label="Link to Windows AOSP Port"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription" android:value="Compatibility hooks for Link to Windows screen mirroring, app streaming, and remote input on AOSP ROMs." />
+        <meta-data android:name="xposedminversion" android:value="93" />
+    </application>
+</manifest>
